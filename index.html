@@ -1,0 +1,3186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Clowee — Global FIRST Tech Challenge (FTC) team discovery, interactive OpenStreetMap world map, engineering projects, and team-to-team collaboration."
+    />
+    <title>Clowee — Global FTC Team Community</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Leaflet CSS & JS (OpenStreetMap) -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      crossorigin=""
+    />
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      crossorigin=""
+    ></script>
+
+    <!-- Supabase JS v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- React 18 & Babel Standalone -->
+    <script
+      src="https://unpkg.com/react@18/umd/react.production.min.js"
+      crossorigin
+    ></script>
+    <script
+      src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"
+      crossorigin
+    ></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+      body {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background-color: #f8fafc;
+        color: #0f172a;
+      }
+      .font-mono-code {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+    </style>
+  </head>
+  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900">
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect, useMemo, useRef } = React;
+
+      /**
+       * ============================================================================
+       * 0. SUPABASE CONFIGURATION
+       * ============================================================================
+       */
+      const SUPABASE_URL = 'https://lljpneoaxutltpojqjds.supabase.co';
+      const SUPABASE_ANON_KEY = 'sb_publishable_YA6FDlz4sswenljk6D7P-w_A09AfRJo';
+
+      const isSupabaseConfigured =
+        SUPABASE_URL.startsWith('https://') &&
+        SUPABASE_ANON_KEY &&
+        !SUPABASE_ANON_KEY.includes('ВСТАВЬ_СЮДА');
+
+      const supabaseClient =
+        isSupabaseConfigured && window.supabase
+          ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+          : null;
+
+      /**
+       * ============================================================================
+       * 1. FTC CONSTANTS, SEASONS & GEOGRAPHIC COORDINATE RESOLVER
+       * ============================================================================
+       */
+      const CURRENT_FTC_SEASON = '2026-2027';
+
+      const FTC_SEASONS = [
+        '2026-2027',
+        '2025-2026',
+        '2024-2025',
+        '2023-2024',
+        '2022-2023',
+        '2021-2022',
+        '2020-2021',
+        '2019-2020',
+        '2018-2019',
+        '2017-2018',
+        '2016-2017',
+        '2015-2016',
+      ];
+
+      const OFFICIAL_FTC_AWARDS_2026_2027 = [
+        'Inspire Award',
+        'Think Award',
+        'Connect Award',
+        'Innovate Award',
+        'Design Award',
+        'Reach Award',
+        'Sustain Award',
+        'Control Award',
+        "Judges' Choice Award",
+        'FIRST Leadership Award',
+        'Compass Award',
+        'Local / Regional Special Award',
+        'Other Achievement',
+      ];
+
+      const FTC_SPECIALTIES = [
+        'Java / OnBotJava',
+        'Android Studio / Kotlin',
+        'RoadRunner / Pedro Pathing',
+        'AprilTag Vision & OpenCV',
+        'CAD (Onshape / Fusion 360 / SolidWorks)',
+        'CNC & Custom Manufacturing',
+        '3D Printing & Rapid Prototyping',
+        'Drivetrain & Linear Slides',
+        'Outreach & Community STEM',
+        'Engineering Portfolio',
+      ];
+
+      const COLLABORATION_INTERESTS = [
+        'Rookie Team Mentorship',
+        'Remote Scrimmages & Match Review',
+        'CAD & Mechanism Reviews',
+        'Autonomous & Vision Programming',
+        'Outreach & Cultural Exchange',
+        'International Event Meetups',
+        'Technical Knowledge Exchange',
+      ];
+
+      const REQUEST_CATEGORIES = [
+        'Become a Mentor',
+        'Find a Technical Partner',
+        'Ask for Technical Help',
+        'International Collaboration',
+        'General Contact',
+      ];
+
+      const ACCENT_PALETTE = [
+        { name: 'Navy Blue', hex: '#1D4ED8' },
+        { name: 'Slate Indigo', hex: '#3730A3' },
+        { name: 'Teal Steel', hex: '#0F766E' },
+        { name: 'Forest Green', hex: '#15803D' },
+        { name: 'Charcoal', hex: '#1E293B' },
+        { name: 'Crimson', hex: '#B91C1C' },
+      ];
+
+      const CITY_COORDINATES = {
+        'astana,kazakhstan': { lat: 51.1694, lng: 71.4491, region: 'Central Asia' },
+        'almaty,kazakhstan': { lat: 43.222, lng: 76.8512, region: 'Central Asia' },
+        'semey,kazakhstan': { lat: 50.4111, lng: 80.2275, region: 'Central Asia' },
+        'pavlodar,kazakhstan': { lat: 52.2873, lng: 76.9674, region: 'Central Asia' },
+        'shymkent,kazakhstan': { lat: 42.3417, lng: 69.5901, region: 'Central Asia' },
+        'karaganda,kazakhstan': { lat: 49.8047, lng: 73.1094, region: 'Central Asia' },
+        'ayagoz,kazakhstan': { lat: 47.9714, lng: 80.4392, region: 'Central Asia' },
+        'tashkent,uzbekistan': { lat: 41.2995, lng: 69.2401, region: 'Central Asia' },
+        'bishkek,kyrgyzstan': { lat: 42.8746, lng: 74.5698, region: 'Central Asia' },
+        'seattle,usa': { lat: 47.6062, lng: -122.3321, region: 'North America' },
+        'seattle,united states': { lat: 47.6062, lng: -122.3321, region: 'North America' },
+        'houston,usa': { lat: 29.7604, lng: -95.3698, region: 'North America' },
+        'houston,united states': { lat: 29.7604, lng: -95.3698, region: 'North America' },
+        'new york,usa': { lat: 40.7128, lng: -74.006, region: 'North America' },
+        'new york,united states': { lat: 40.7128, lng: -74.006, region: 'North America' },
+        'san jose,usa': { lat: 37.3382, lng: -121.8863, region: 'North America' },
+        'san jose,united states': { lat: 37.3382, lng: -121.8863, region: 'North America' },
+        'detroit,usa': { lat: 42.3314, lng: -83.0458, region: 'North America' },
+        'detroit,united states': { lat: 42.3314, lng: -83.0458, region: 'North America' },
+        'toronto,canada': { lat: 43.6532, lng: -79.3832, region: 'North America' },
+        'vancouver,canada': { lat: 49.2827, lng: -123.1207, region: 'North America' },
+        'mexico city,mexico': { lat: 19.4326, lng: -99.1332, region: 'North America' },
+        'london,uk': { lat: 51.5072, lng: -0.1276, region: 'Europe' },
+        'london,united kingdom': { lat: 51.5072, lng: -0.1276, region: 'Europe' },
+        'munich,germany': { lat: 48.1351, lng: 11.582, region: 'Europe' },
+        'berlin,germany': { lat: 52.52, lng: 13.405, region: 'Europe' },
+        'eindhoven,netherlands': { lat: 51.4416, lng: 5.4697, region: 'Europe' },
+        'amsterdam,netherlands': { lat: 52.3676, lng: 4.9041, region: 'Europe' },
+        'bucharest,romania': { lat: 44.4268, lng: 26.1025, region: 'Europe' },
+        'warsaw,poland': { lat: 52.2297, lng: 21.0122, region: 'Europe' },
+        'istanbul,turkey': { lat: 41.0082, lng: 28.9784, region: 'Europe' },
+        'tokyo,japan': { lat: 35.6762, lng: 139.6503, region: 'East Asia & Pacific' },
+        'seoul,south korea': { lat: 37.5665, lng: 126.978, region: 'East Asia & Pacific' },
+        'taipei,taiwan': { lat: 25.033, lng: 121.5654, region: 'East Asia & Pacific' },
+        'singapore,singapore': { lat: 1.3521, lng: 103.8198, region: 'East Asia & Pacific' },
+        'sydney,australia': { lat: -33.8688, lng: 151.2093, region: 'East Asia & Pacific' },
+        'melbourne,australia': { lat: -37.8136, lng: 144.9631, region: 'East Asia & Pacific' },
+        'mumbai,india': { lat: 19.076, lng: 72.8777, region: 'South Asia' },
+        'bengaluru,india': { lat: 12.9716, lng: 77.5946, region: 'South Asia' },
+        'new delhi,india': { lat: 28.6139, lng: 77.209, region: 'South Asia' },
+        'sao paulo,brazil': { lat: -23.5505, lng: -46.6333, region: 'South America' },
+        'rio de janeiro,brazil': { lat: -22.9068, lng: -43.1729, region: 'South America' },
+        'johannesburg,south africa': { lat: -26.2041, lng: 28.0473, region: 'Africa & Middle East' },
+        'dubai,uae': { lat: 25.2048, lng: 55.2708, region: 'Africa & Middle East' },
+        'dubai,united arab emirates': { lat: 25.2048, lng: 55.2708, region: 'Africa & Middle East' },
+      };
+
+      const COUNTRY_CENTROIDS = {
+        kazakhstan: { lat: 48.0196, lng: 66.9237, region: 'Central Asia' },
+        uzbekistan: { lat: 41.3775, lng: 64.5853, region: 'Central Asia' },
+        kyrgyzstan: { lat: 41.2044, lng: 74.7661, region: 'Central Asia' },
+        usa: { lat: 39.8283, lng: -98.5795, region: 'North America' },
+        'united states': { lat: 39.8283, lng: -98.5795, region: 'North America' },
+        canada: { lat: 56.1304, lng: -106.3468, region: 'North America' },
+        mexico: { lat: 23.6345, lng: -102.5528, region: 'North America' },
+        uk: { lat: 55.3781, lng: -3.436, region: 'Europe' },
+        'united kingdom': { lat: 55.3781, lng: -3.436, region: 'Europe' },
+        germany: { lat: 51.1657, lng: 10.4515, region: 'Europe' },
+        netherlands: { lat: 52.1326, lng: 5.2913, region: 'Europe' },
+        romania: { lat: 45.9432, lng: 24.9668, region: 'Europe' },
+        poland: { lat: 51.9194, lng: 19.1451, region: 'Europe' },
+        turkey: { lat: 38.9637, lng: 35.2433, region: 'Europe' },
+        japan: { lat: 36.2048, lng: 138.2529, region: 'East Asia & Pacific' },
+        'south korea': { lat: 35.9078, lng: 127.7669, region: 'East Asia & Pacific' },
+        taiwan: { lat: 23.6978, lng: 120.9605, region: 'East Asia & Pacific' },
+        singapore: { lat: 1.3521, lng: 103.8198, region: 'East Asia & Pacific' },
+        australia: { lat: -25.2744, lng: 133.7751, region: 'East Asia & Pacific' },
+        india: { lat: 20.5937, lng: 78.9629, region: 'South Asia' },
+        brazil: { lat: -14.235, lng: -51.9253, region: 'South America' },
+        'south africa': { lat: -30.5595, lng: 22.9375, region: 'Africa & Middle East' },
+        uae: { lat: 23.4241, lng: 53.8478, region: 'Africa & Middle East' },
+        'united arab emirates': { lat: 23.4241, lng: 53.8478, region: 'Africa & Middle East' },
+      };
+
+      function resolveCoordinates(city, country, customLat, customLng) {
+        const parsedLat = parseFloat(customLat);
+        const parsedLng = parseFloat(customLng);
+        if (
+          !Number.isNaN(parsedLat) &&
+          !Number.isNaN(parsedLng) &&
+          parsedLat >= -90 &&
+          parsedLat <= 90 &&
+          parsedLng >= -180 &&
+          parsedLng <= 180
+        ) {
+          const cKey = (country || '').trim().toLowerCase();
+          return {
+            lat: parsedLat,
+            lng: parsedLng,
+            region: COUNTRY_CENTROIDS[cKey]?.region || 'International',
+            valid: true,
+          };
+        }
+
+        const cityKey = `${(city || '').trim().toLowerCase()},${(country || '').trim().toLowerCase()}`;
+        if (CITY_COORDINATES[cityKey]) {
+          return { ...CITY_COORDINATES[cityKey], valid: true };
+        }
+
+        const countryKey = (country || '').trim().toLowerCase();
+        if (COUNTRY_CENTROIDS[countryKey]) {
+          return { ...COUNTRY_CENTROIDS[countryKey], valid: true };
+        }
+
+        return { lat: 51.1694, lng: 71.4491, region: 'International', valid: true };
+      }
+
+      function calculateSeasonsCount(startSeason) {
+        const startYear = parseInt((startSeason || CURRENT_FTC_SEASON).split('-')[0], 10);
+        const currentStartYear = parseInt(CURRENT_FTC_SEASON.split('-')[0], 10);
+        if (Number.isNaN(startYear)) return 1;
+        return Math.max(1, currentStartYear - startYear + 1);
+      }
+
+      function getTeamExperienceStatus(startSeason) {
+        return calculateSeasonsCount(startSeason) === 1 ? 'Rookie Team' : 'Experienced Team';
+      }
+
+      /**
+       * ============================================================================
+       * 2. SUPABASE STORAGE LAYER + LOCAL CACHE (NO EMAIL/PASSWORD AUTH WALLS)
+       * ============================================================================
+       */
+      const STORAGE_KEYS = {
+        TEAMS: 'fc_ftc_v2_teams',
+        REQUESTS: 'fc_ftc_v2_requests',
+        PROJECTS: 'fc_ftc_v2_projects',
+        ACTIVE_TEAM_ID: 'fc_ftc_v2_active_team_id',
+      };
+
+      function mapRowToTeam(row) {
+        return {
+          id: row.id,
+          teamName: row.team_name,
+          teamNumber: row.team_number,
+          country: row.country,
+          region: row.region || 'International',
+          city: row.city,
+          lat: row.lat,
+          lng: row.lng,
+          hasValidLocation: true,
+          logoUrl: row.logo_url || '',
+          coverUrl: row.cover_url || '',
+          accentColor: row.accent_color || '#1D4ED8',
+          shortDescription: row.short_description,
+          about: row.about || row.short_description,
+          startSeason: row.start_season || CURRENT_FTC_SEASON,
+          seasonsCount: row.seasons_count || calculateSeasonsCount(row.start_season),
+          experienceStatus: row.experience_status || getTeamExperienceStatus(row.start_season),
+          teamSize: row.team_size || '',
+          specialties: Array.isArray(row.specialties) ? row.specialties : [],
+          robotName: row.robot_name || '',
+          currentSeason: row.current_season || CURRENT_FTC_SEASON,
+          languages: Array.isArray(row.languages) ? row.languages : ['English'],
+          collaborationInterests: Array.isArray(row.collaboration_interests)
+            ? row.collaboration_interests
+            : [],
+          achievements: Array.isArray(row.achievements) ? row.achievements : [],
+          createdAt: row.created_at,
+        };
+      }
+
+      function mapTeamToRow(team) {
+        return {
+          id: team.id,
+          team_name: team.teamName,
+          team_number: team.teamNumber,
+          country: team.country,
+          region: team.region,
+          city: team.city,
+          lat: team.lat,
+          lng: team.lng,
+          logo_url: team.logoUrl || '',
+          cover_url: team.coverUrl || '',
+          accent_color: team.accentColor || '#1D4ED8',
+          short_description: team.shortDescription,
+          about: team.about || team.shortDescription,
+          start_season: team.startSeason,
+          seasons_count: team.seasonsCount,
+          experience_status: team.experienceStatus,
+          team_size: team.teamSize || '',
+          specialties: team.specialties || [],
+          robot_name: team.robotName || '',
+          current_season: team.currentSeason || CURRENT_FTC_SEASON,
+          languages: team.languages || ['English'],
+          collaboration_interests: team.collaborationInterests || [],
+          achievements: team.achievements || [],
+        };
+      }
+
+      function mapRowToProject(row) {
+        return {
+          id: row.id,
+          teamId: row.team_id,
+          teamNumber: row.team_number,
+          teamName: row.team_name,
+          title: row.title,
+          summary: row.summary,
+          technologies: Array.isArray(row.technologies) ? row.technologies : [],
+          imageUrl: row.image_url || '',
+          repositoryUrl: row.repository_url || '',
+          season: row.season || CURRENT_FTC_SEASON,
+          createdAt: row.created_at || '',
+        };
+      }
+
+      function mapRowToRequest(row) {
+        return {
+          id: row.id,
+          sendingTeamId: row.sending_team_id,
+          sendingTeamNumber: row.sending_team_number,
+          sendingTeamName: row.sending_team_name,
+          receivingTeamId: row.receiving_team_id,
+          receivingTeamNumber: row.receiving_team_number,
+          receivingTeamName: row.receiving_team_name,
+          requestType: row.request_type,
+          message: row.message,
+          date: row.date || '',
+          status: row.status || 'Pending',
+        };
+      }
+
+      function getLocalTeamsBackup() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.TEAMS);
+          return raw ? JSON.parse(raw) : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      const TeamRepository = {
+        async listTeams() {
+          if (supabaseClient) {
+            const { data, error } = await supabaseClient
+              .from('ftc_teams')
+              .select('*')
+              .order('created_at', { ascending: false });
+            if (!error && Array.isArray(data)) {
+              const mapped = data.map(mapRowToTeam);
+              localStorage.setItem(STORAGE_KEYS.TEAMS, JSON.stringify(mapped));
+              return mapped;
+            }
+          }
+          return getLocalTeamsBackup();
+        },
+
+        async saveAllTeamsLocal(teams) {
+          localStorage.setItem(STORAGE_KEYS.TEAMS, JSON.stringify(teams));
+          return teams;
+        },
+
+        async createTeam(teamPayload) {
+          const geo = resolveCoordinates(
+            teamPayload.city,
+            teamPayload.country,
+            teamPayload.customLat,
+            teamPayload.customLng
+          );
+          const seasonsCount = calculateSeasonsCount(teamPayload.startSeason || CURRENT_FTC_SEASON);
+          const experienceStatus = getTeamExperienceStatus(teamPayload.startSeason || CURRENT_FTC_SEASON);
+          const newTeam = {
+            id: `ftc-${teamPayload.teamNumber.trim()}-${Date.now()}`,
+            teamName: teamPayload.teamName.trim(),
+            teamNumber: String(teamPayload.teamNumber).trim(),
+            country: teamPayload.country.trim(),
+            region: geo.region,
+            city: teamPayload.city.trim(),
+            lat: geo.lat,
+            lng: geo.lng,
+            hasValidLocation: true,
+            logoUrl: teamPayload.logoUrl || '',
+            coverUrl: teamPayload.coverUrl || '',
+            accentColor: teamPayload.accentColor || '#1D4ED8',
+            shortDescription: teamPayload.shortDescription.trim(),
+            about: teamPayload.about?.trim() || teamPayload.shortDescription.trim(),
+            startSeason: teamPayload.startSeason || CURRENT_FTC_SEASON,
+            seasonsCount,
+            experienceStatus,
+            teamSize: teamPayload.teamSize ? String(teamPayload.teamSize).trim() : '',
+            specialties: teamPayload.specialties || [],
+            robotName: teamPayload.robotName?.trim() || '',
+            currentSeason: CURRENT_FTC_SEASON,
+            languages: teamPayload.languages || ['English'],
+            collaborationInterests: teamPayload.collaborationInterests || [],
+            achievements: [],
+            createdAt: new Date().toISOString(),
+          };
+
+          if (supabaseClient) {
+            const { data, error } = await supabaseClient
+              .from('ftc_teams')
+              .insert([mapTeamToRow(newTeam)])
+              .select()
+              .single();
+            if (error) {
+              throw new Error(error.message || 'Failed to save team in Supabase');
+            }
+            const saved = mapRowToTeam(data);
+            const existing = getLocalTeamsBackup().filter((t) => t.id !== saved.id);
+            await this.saveAllTeamsLocal([saved, ...existing]);
+            return saved;
+          }
+
+          const existing = getLocalTeamsBackup();
+          const updated = [newTeam, ...existing];
+          await this.saveAllTeamsLocal(updated);
+          return newTeam;
+        },
+
+        async updateTeam(teamId, patch) {
+          const existing = await this.listTeams();
+          const target = existing.find((t) => t.id === teamId);
+          if (!target) return null;
+
+          const merged = { ...target, ...patch };
+          if (patch.startSeason) {
+            merged.seasonsCount = calculateSeasonsCount(patch.startSeason);
+            merged.experienceStatus = getTeamExperienceStatus(patch.startSeason);
+          }
+          if (patch.city !== undefined || patch.country !== undefined || patch.customLat !== undefined) {
+            const geo = resolveCoordinates(
+              merged.city,
+              merged.country,
+              patch.customLat ?? merged.lat,
+              patch.customLng ?? merged.lng
+            );
+            merged.lat = geo.lat;
+            merged.lng = geo.lng;
+            merged.region = geo.region;
+            merged.hasValidLocation = true;
+          }
+
+          if (supabaseClient) {
+            const { data, error } = await supabaseClient
+              .from('ftc_teams')
+              .update(mapTeamToRow(merged))
+              .eq('id', teamId)
+              .select()
+              .single();
+            if (error) {
+              throw new Error(error.message || 'Failed to update team in Supabase');
+            }
+            const saved = mapRowToTeam(data);
+            const updatedList = existing.map((t) => (t.id === teamId ? saved : t));
+            await this.saveAllTeamsLocal(updatedList);
+            return saved;
+          }
+
+          const updated = existing.map((t) => (t.id === teamId ? merged : t));
+          await this.saveAllTeamsLocal(updated);
+          return merged;
+        },
+      };
+
+      const CollaborationRepository = {
+        async listRequests() {
+          if (supabaseClient) {
+            const { data, error } = await supabaseClient
+              .from('ftc_requests')
+              .select('*')
+              .order('id', { ascending: false });
+            if (!error && Array.isArray(data)) {
+              const mapped = data.map(mapRowToRequest);
+              localStorage.setItem(STORAGE_KEYS.REQUESTS, JSON.stringify(mapped));
+              return mapped;
+            }
+          }
+          try {
+            const raw = localStorage.getItem(STORAGE_KEYS.REQUESTS);
+            return raw ? JSON.parse(raw) : [];
+          } catch (e) {
+            return [];
+          }
+        },
+        async createRequest({ sendingTeam, receivingTeam, requestType, message }) {
+          const newReq = {
+            id: `REQ-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+            sendingTeamId: sendingTeam.id,
+            sendingTeamNumber: sendingTeam.teamNumber,
+            sendingTeamName: sendingTeam.teamName,
+            receivingTeamId: receivingTeam.id,
+            receivingTeamNumber: receivingTeam.teamNumber,
+            receivingTeamName: receivingTeam.teamName,
+            requestType,
+            message: message.trim(),
+            date: new Date().toISOString().split('T')[0],
+            status: 'Pending',
+          };
+
+          if (supabaseClient) {
+            const { error } = await supabaseClient.from('ftc_requests').insert([
+              {
+                id: newReq.id,
+                sending_team_id: newReq.sendingTeamId,
+                sending_team_number: newReq.sendingTeamNumber,
+                sending_team_name: newReq.sendingTeamName,
+                receiving_team_id: newReq.receivingTeamId,
+                receiving_team_number: newReq.receivingTeamNumber,
+                receiving_team_name: newReq.receivingTeamName,
+                request_type: newReq.requestType,
+                message: newReq.message,
+                date: newReq.date,
+                status: newReq.status,
+              },
+            ]);
+            if (error) throw new Error(error.message);
+          }
+
+          const existing = await this.listRequests();
+          const updated = [newReq, ...existing.filter((r) => r.id !== newReq.id)];
+          localStorage.setItem(STORAGE_KEYS.REQUESTS, JSON.stringify(updated));
+          return newReq;
+        },
+        async updateRequestStatus(requestId, status) {
+          if (supabaseClient) {
+            const { error } = await supabaseClient
+              .from('ftc_requests')
+              .update({ status })
+              .eq('id', requestId);
+            if (error) throw new Error(error.message);
+          }
+          const existing = await this.listRequests();
+          const updated = existing.map((r) => (r.id === requestId ? { ...r, status } : r));
+          localStorage.setItem(STORAGE_KEYS.REQUESTS, JSON.stringify(updated));
+          return updated;
+        },
+      };
+
+      const ProjectRepository = {
+        async listProjects() {
+          if (supabaseClient) {
+            const { data, error } = await supabaseClient
+              .from('ftc_projects')
+              .select('*')
+              .order('id', { ascending: false });
+            if (!error && Array.isArray(data)) {
+              const mapped = data.map(mapRowToProject);
+              localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(mapped));
+              return mapped;
+            }
+          }
+          try {
+            const raw = localStorage.getItem(STORAGE_KEYS.PROJECTS);
+            return raw ? JSON.parse(raw) : [];
+          } catch (e) {
+            return [];
+          }
+        },
+        async createProject(projectPayload) {
+          const newProject = {
+            id: `PRJ-${Date.now()}`,
+            ...projectPayload,
+            season: CURRENT_FTC_SEASON,
+            createdAt: new Date().toISOString().split('T')[0],
+          };
+
+          if (supabaseClient) {
+            const { error } = await supabaseClient.from('ftc_projects').insert([
+              {
+                id: newProject.id,
+                team_id: newProject.teamId,
+                team_number: newProject.teamNumber,
+                team_name: newProject.teamName,
+                title: newProject.title,
+                summary: newProject.summary,
+                technologies: newProject.technologies || [],
+                image_url: newProject.imageUrl || '',
+                repository_url: newProject.repositoryUrl || '',
+                season: newProject.season,
+                created_at: newProject.createdAt,
+              },
+            ]);
+            if (error) throw new Error(error.message);
+          }
+
+          const existing = await this.listProjects();
+          const updated = [newProject, ...existing.filter((p) => p.id !== newProject.id)];
+          localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(updated));
+          return newProject;
+        },
+        async deleteProject(projectId) {
+          if (supabaseClient) {
+            const { error } = await supabaseClient.from('ftc_projects').delete().eq('id', projectId);
+            if (error) throw new Error(error.message);
+          }
+          const existing = await this.listProjects();
+          const updated = existing.filter((p) => p.id !== projectId);
+          localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(updated));
+          return updated;
+        },
+      };
+
+      const TeamSession = {
+        getActiveTeamId() {
+          return localStorage.getItem(STORAGE_KEYS.ACTIVE_TEAM_ID) || null;
+        },
+        setActiveTeamId(teamId) {
+          if (teamId) {
+            localStorage.setItem(STORAGE_KEYS.ACTIVE_TEAM_ID, teamId);
+          } else {
+            localStorage.removeItem(STORAGE_KEYS.ACTIVE_TEAM_ID);
+          }
+        },
+        clearTeamSession() {
+          this.setActiveTeamId(null);
+        },
+      };
+
+      /**
+       * ============================================================================
+       * 3. SHARED UI COMPONENTS (BRAND MARK, BADGES, CARDS, LEAFLET MAP)
+       * ============================================================================
+       */
+      function CloweeBrandMark({ size = 34, accentColor = '#1D4ED8' }) {
+        return (
+          <div
+            style={{ width: size, height: size, backgroundColor: accentColor }}
+            className="rounded-lg flex items-center justify-center text-white font-bold shrink-0 shadow-xs select-none"
+            aria-hidden="true"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              style={{ width: Math.round(size * 0.56), height: Math.round(size * 0.56) }}
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+            </svg>
+          </div>
+        );
+      }
+
+      function ExperienceBadge({ startSeason }) {
+        const status = getTeamExperienceStatus(startSeason);
+        const seasons = calculateSeasonsCount(startSeason);
+        const isRookie = status === 'Rookie Team';
+        return (
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+              isRookie
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-blue-50 text-blue-700 border-blue-200'
+            }`}
+          >
+            {status} · {seasons} {seasons === 1 ? 'season' : 'seasons'}
+          </span>
+        );
+      }
+
+      function EmptyStateCard({ title, description, actionLabel, onAction }) {
+        return (
+          <div className="bg-white border border-slate-200 rounded-lg p-10 text-center max-w-xl mx-auto">
+            <h3 className="text-base font-bold text-slate-900">{title}</h3>
+            <p className="text-sm text-slate-600 mt-1.5">{description}</p>
+            {actionLabel && onAction && (
+              <button
+                type="button"
+                onClick={onAction}
+                className="mt-5 px-4 py-2 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold cursor-pointer"
+              >
+                {actionLabel}
+              </button>
+            )}
+          </div>
+        );
+      }
+
+      function TeamCard({ team, currentTeamId, onOpenProfile, onContact }) {
+        const isSelf = currentTeamId === team.id;
+        return (
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden hover:border-slate-300 transition flex flex-col justify-between">
+            <div>
+              <div className="h-2 w-full" style={{ backgroundColor: team.accentColor || '#1D4ED8' }} />
+              <div className="p-5 space-y-3">
+                <div className="flex items-start gap-3">
+                  {team.logoUrl ? (
+                    <img
+                      src={team.logoUrl}
+                      alt={team.teamName}
+                      className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
+                    />
+                  ) : (
+                    <CloweeBrandMark size={44} accentColor={team.accentColor || '#1D4ED8'} />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono-code text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                        FTC #{team.teamNumber}
+                      </span>
+                      <ExperienceBadge startSeason={team.startSeason} />
+                    </div>
+                    <h3 className="font-bold text-slate-900 text-base truncate mt-1">{team.teamName}</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {team.city}, {team.country}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-sm text-slate-600 line-clamp-2">{team.shortDescription}</p>
+
+                {team.specialties?.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {team.specialties.slice(0, 3).map((s) => (
+                      <span
+                        key={s}
+                        className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium"
+                      >
+                        {s}
+                      </span>
+                    ))}
+                    {team.specialties.length > 3 && (
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[11px]">
+                        +{team.specialties.length - 3}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenProfile(team.id)}
+                className="text-xs font-semibold text-slate-700 hover:text-blue-700 cursor-pointer"
+              >
+                Team Profile →
+              </button>
+
+              {!isSelf && (
+                <button
+                  type="button"
+                  onClick={() => onContact(team)}
+                  className="px-3 py-1.5 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Collaborate
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      function GlobalFtcMap({ teams, selectedTeamId, onSelectTeam, onOpenProfile }) {
+        const [regionFilter, setRegionFilter] = useState('All');
+        const mapContainerRef = useRef(null);
+        const mapInstanceRef = useRef(null);
+        const markersLayerRef = useRef(null);
+
+        const regions = [
+          'All',
+          'Central Asia',
+          'North America',
+          'Europe',
+          'East Asia & Pacific',
+          'South Asia',
+          'South America',
+          'Africa & Middle East',
+          'International',
+        ];
+
+        const mappedTeams = useMemo(() => {
+          return teams.filter((t) => {
+            const hasValidCoords =
+              typeof t.lat === 'number' &&
+              typeof t.lng === 'number' &&
+              !Number.isNaN(t.lat) &&
+              !Number.isNaN(t.lng) &&
+              t.lat >= -90 &&
+              t.lat <= 90 &&
+              t.lng >= -180 &&
+              t.lng <= 180;
+            if (!hasValidCoords) return false;
+            if (regionFilter !== 'All' && t.region !== regionFilter) return false;
+            return true;
+          });
+        }, [teams, regionFilter]);
+
+        const activePinTeam = useMemo(
+          () => mappedTeams.find((t) => t.id === selectedTeamId) || null,
+          [mappedTeams, selectedTeamId]
+        );
+
+        useEffect(() => {
+          if (!mapContainerRef.current || !window.L) return;
+          const L = window.L;
+
+          if (!mapInstanceRef.current) {
+            const map = L.map(mapContainerRef.current, {
+              center: [25, 20],
+              zoom: 2,
+              minZoom: 2,
+              maxZoom: 18,
+              worldCopyJump: true,
+            });
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+              attribution: '&copy; OpenStreetMap contributors',
+              maxZoom: 19,
+            }).addTo(map);
+
+            markersLayerRef.current = L.layerGroup().addTo(map);
+            mapInstanceRef.current = map;
+          }
+
+          const layerGroup = markersLayerRef.current;
+          layerGroup.clearLayers();
+          const bounds = [];
+
+          mappedTeams.forEach((team) => {
+            const isSelected = team.id === selectedTeamId;
+            const marker = L.circleMarker([team.lat, team.lng], {
+              radius: isSelected ? 10 : 7,
+              fillColor: isSelected ? '#1D4ED8' : team.accentColor || '#0F172A',
+              color: '#ffffff',
+              weight: isSelected ? 3 : 2,
+              opacity: 1,
+              fillOpacity: 0.92,
+            });
+
+            marker.bindTooltip(
+              `FTC #${team.teamNumber} — ${team.teamName} (${team.city}, ${team.country})`,
+              { direction: 'top' }
+            );
+            marker.on('click', () => onSelectTeam(team.id));
+            marker.addTo(layerGroup);
+            bounds.push([team.lat, team.lng]);
+          });
+
+          if (activePinTeam) {
+            mapInstanceRef.current.setView(
+              [activePinTeam.lat, activePinTeam.lng],
+              Math.max(mapInstanceRef.current.getZoom(), 5),
+              { animate: true }
+            );
+          } else if (bounds.length === 1) {
+            mapInstanceRef.current.setView(bounds[0], 5, { animate: true });
+          } else if (bounds.length > 1) {
+            mapInstanceRef.current.fitBounds(bounds, { padding: [36, 36], maxZoom: 6 });
+          }
+        }, [mappedTeams, selectedTeamId, activePinTeam, onSelectTeam]);
+
+        useEffect(() => {
+          return () => {
+            if (mapInstanceRef.current) {
+              mapInstanceRef.current.remove();
+              mapInstanceRef.current = null;
+              markersLayerRef.current = null;
+            }
+          };
+        }, []);
+
+        return (
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-900">
+                  Interactive FTC World Map (OpenStreetMap)
+                </span>
+                <span className="font-mono-code text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
+                  {mappedTeams.length} verified
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {regions.map((reg) => (
+                  <button
+                    key={reg}
+                    type="button"
+                    onClick={() => setRegionFilter(reg)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                      regionFilter === reg
+                        ? 'bg-blue-700 text-white'
+                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {reg}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="relative w-full h-80 sm:h-96 bg-slate-100">
+              <div ref={mapContainerRef} className="w-full h-full z-0" />
+
+              {mappedTeams.length === 0 && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center z-10">
+                  <div className="bg-slate-900/85 text-white border border-slate-700 rounded-md px-4 py-3 max-w-md">
+                    <p className="text-xs font-medium">
+                      No teams with verified coordinates match this filter yet.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {activePinTeam && (
+                <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-80 bg-white border border-slate-200 rounded-lg p-3.5 shadow-lg z-20">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-mono-code text-[11px] font-bold text-blue-700">
+                        FTC #{activePinTeam.teamNumber}
+                      </span>
+                      <h4 className="font-bold text-slate-900 text-sm">{activePinTeam.teamName}</h4>
+                      <p className="text-xs text-slate-500">
+                        {activePinTeam.city}, {activePinTeam.country}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectTeam(null)}
+                      className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-2 line-clamp-2">
+                    {activePinTeam.shortDescription}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onOpenProfile(activePinTeam.id)}
+                    className="mt-2.5 w-full py-1.5 rounded bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Open Full FTC Profile
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      /**
+       * ============================================================================
+       * 4. PAGES & MODALS
+       * ============================================================================
+       */
+      function HomePage({
+        teams,
+        projects,
+        currentTeam,
+        selectedTeamId,
+        onSelectTeam,
+        onNavigate,
+        onOpenProfile,
+        onOpenContact,
+        onOpenRegister,
+      }) {
+        const rookieCount = teams.filter(
+          (t) => getTeamExperienceStatus(t.startSeason) === 'Rookie Team'
+        ).length;
+        const countriesCount = new Set(
+          teams.map((t) => (t.country || '').trim().toLowerCase()).filter(Boolean)
+        ).size;
+
+        return (
+          <div className="space-y-8">
+            <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+              <div className="max-w-3xl space-y-4">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold">
+                  <span>FIRST Tech Challenge · Season {CURRENT_FTC_SEASON}</span>
+                </div>
+                <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+                  Global FTC Team Network for Engineering, Mentorship & Collaboration
+                </h1>
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                  Discover FIRST Tech Challenge teams worldwide, explore real robot engineering projects and verified
+                  awards, support rookie teams, and send structured collaboration requests.
+                </p>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('discover')}
+                    className="px-4 py-2.5 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Discover FTC Teams
+                  </button>
+                  {!currentTeam && (
+                    <button
+                      type="button"
+                      onClick={onOpenRegister}
+                      className="px-4 py-2.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold cursor-pointer"
+                    >
+                      Register Your FTC Team
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('projects')}
+                    className="px-4 py-2.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-sm font-semibold cursor-pointer"
+                  >
+                    Browse Engineering Projects
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-8 pt-6 border-t border-slate-100">
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                  <div className="font-mono-code text-xl font-bold text-slate-900">{teams.length}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">Registered FTC Teams</div>
+                </div>
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                  <div className="font-mono-code text-xl font-bold text-slate-900">{countriesCount}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">Countries Represented</div>
+                </div>
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                  <div className="font-mono-code text-xl font-bold text-emerald-700">{rookieCount}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">Rookie Teams</div>
+                </div>
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                  <div className="font-mono-code text-xl font-bold text-blue-700">{projects.length}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">Shared Projects</div>
+                </div>
+              </div>
+            </section>
+
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold text-slate-900">Global FTC Map</h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('discover')}
+                  className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+                >
+                  Full Directory & Filters →
+                </button>
+              </div>
+              <GlobalFtcMap
+                teams={teams}
+                selectedTeamId={selectedTeamId}
+                onSelectTeam={onSelectTeam}
+                onOpenProfile={onOpenProfile}
+              />
+            </section>
+
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold text-slate-900">Recently Registered Teams</h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('discover')}
+                  className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+                >
+                  View All ({teams.length})
+                </button>
+              </div>
+
+              {teams.length === 0 ? (
+                <EmptyStateCard
+                  title="No FTC teams registered yet"
+                  description="Register the first FTC team to populate the global directory."
+                  actionLabel="Register FTC Team"
+                  onAction={onOpenRegister}
+                />
+              ) : (
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {teams.slice(0, 6).map((team) => (
+                    <TeamCard
+                      key={team.id}
+                      team={team}
+                      currentTeamId={currentTeam?.id}
+                      onOpenProfile={onOpenProfile}
+                      onContact={onOpenContact}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        );
+      }
+
+      function DiscoverPage({
+        teams,
+        currentTeam,
+        selectedTeamId,
+        onSelectTeam,
+        onOpenProfile,
+        onOpenContact,
+        onOpenRegister,
+      }) {
+        const [searchQuery, setSearchQuery] = useState('');
+        const [specialtyFilter, setSpecialtyFilter] = useState('All');
+        const [experienceFilter, setExperienceFilter] = useState('All');
+        const [countryFilter, setCountryFilter] = useState('All');
+
+        const countries = useMemo(() => {
+          const set = new Set(teams.map((t) => t.country).filter(Boolean));
+          return ['All', ...Array.from(set).sort()];
+        }, [teams]);
+
+        const filteredTeams = useMemo(() => {
+          return teams.filter((team) => {
+            const q = searchQuery.trim().toLowerCase();
+            if (q) {
+              const matches =
+                (team.teamName || '').toLowerCase().includes(q) ||
+                (team.teamNumber || '').toLowerCase().includes(q) ||
+                (team.city || '').toLowerCase().includes(q) ||
+                (team.country || '').toLowerCase().includes(q) ||
+                (team.shortDescription || '').toLowerCase().includes(q);
+              if (!matches) return false;
+            }
+            if (specialtyFilter !== 'All' && !(team.specialties || []).includes(specialtyFilter)) {
+              return false;
+            }
+            if (experienceFilter !== 'All') {
+              if (getTeamExperienceStatus(team.startSeason) !== experienceFilter) return false;
+            }
+            if (countryFilter !== 'All' && team.country !== countryFilter) {
+              return false;
+            }
+            return true;
+          });
+        }, [teams, searchQuery, specialtyFilter, experienceFilter, countryFilter]);
+
+        return (
+          <div className="space-y-6">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">Discover FTC Teams</h1>
+              <p className="text-sm text-slate-600 mt-1">
+                Search by team number, name, city, country, engineering specialty, or rookie status.
+              </p>
+            </div>
+
+            <GlobalFtcMap
+              teams={filteredTeams}
+              selectedTeamId={selectedTeamId}
+              onSelectTeam={onSelectTeam}
+              onOpenProfile={onOpenProfile}
+            />
+
+            <div className="bg-white border border-slate-200 rounded-lg p-4 grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search team #, name, city..."
+                className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+              />
+              <select
+                value={specialtyFilter}
+                onChange={(e) => setSpecialtyFilter(e.target.value)}
+                className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm bg-white"
+              >
+                <option value="All">All Specialties</option>
+                {FTC_SPECIALTIES.map((sp) => (
+                  <option key={sp} value={sp}>
+                    {sp}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={experienceFilter}
+                onChange={(e) => setExperienceFilter(e.target.value)}
+                className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm bg-white"
+              >
+                <option value="All">All Experience Levels</option>
+                <option value="Rookie Team">Rookie Team</option>
+                <option value="Experienced Team">Experienced Team</option>
+              </select>
+              <select
+                value={countryFilter}
+                onChange={(e) => setCountryFilter(e.target.value)}
+                className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm bg-white"
+              >
+                {countries.map((c) => (
+                  <option key={c} value={c}>
+                    {c === 'All' ? 'All Countries' : c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {filteredTeams.length === 0 ? (
+              <EmptyStateCard
+                title="No matching FTC teams found"
+                description="Try adjusting your search or filter criteria, or register a new FTC team."
+                actionLabel="Register FTC Team"
+                onAction={onOpenRegister}
+              />
+            ) : (
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredTeams.map((team) => (
+                  <TeamCard
+                    key={team.id}
+                    team={team}
+                    currentTeamId={currentTeam?.id}
+                    onOpenProfile={onOpenProfile}
+                    onContact={onOpenContact}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      function RookieTeamsPage({ teams, currentTeam, onOpenProfile, onOpenContact, onOpenRegister }) {
+        const rookieTeams = useMemo(
+          () => teams.filter((t) => getTeamExperienceStatus(t.startSeason) === 'Rookie Team'),
+          [teams]
+        );
+
+        return (
+          <div className="space-y-6">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-6">
+              <div className="text-xs font-bold text-emerald-800 uppercase tracking-wider">
+                Rookie Support & Mentorship
+              </div>
+              <h1 className="text-2xl font-bold text-slate-900 mt-1">FTC Rookie Teams</h1>
+              <p className="text-sm text-slate-700 mt-1 max-w-2xl">
+                First-season FTC teams seeking technical guidance, CAD/Java reviews, outreach ideas, and scrimmage partners.
+              </p>
+            </div>
+
+            {rookieTeams.length === 0 ? (
+              <EmptyStateCard
+                title="No Rookie Teams listed yet"
+                description="Teams whose first FTC season is the current season automatically appear in Rookie Teams."
+                actionLabel="Register an FTC Team"
+                onAction={onOpenRegister}
+              />
+            ) : (
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {rookieTeams.map((team) => (
+                  <TeamCard
+                    key={team.id}
+                    team={team}
+                    currentTeamId={currentTeam?.id}
+                    onOpenProfile={onOpenProfile}
+                    onContact={onOpenContact}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      function CollaborationPage({
+        currentTeam,
+        requests,
+        onRequestsUpdated,
+        onOpenRegister,
+        onShowToast,
+      }) {
+        const [tab, setTab] = useState('inbox');
+
+        const handleStatusChange = async (reqId, newStatus) => {
+          try {
+            const updated = await CollaborationRepository.updateRequestStatus(reqId, newStatus);
+            onRequestsUpdated(updated);
+            onShowToast(`Request marked as ${newStatus}.`);
+          } catch (err) {
+            onShowToast(err?.message || 'Could not update request status.');
+          }
+        };
+
+        if (!currentTeam) {
+          return (
+            <div className="space-y-6">
+              <div>
+                <h1 className="text-2xl font-bold text-slate-900">Team-to-Team Collaboration</h1>
+                <p className="text-sm text-slate-600 mt-1">
+                  Structured team collaboration for mentorship, technical partnerships, and international meetups.
+                </p>
+              </div>
+              <EmptyStateCard
+                title="Select or register your FTC team"
+                description="Register your team or choose an existing team to send and manage collaboration requests."
+                actionLabel="Register FTC Team"
+                onAction={onOpenRegister}
+              />
+            </div>
+          );
+        }
+
+        const incoming = requests.filter((r) => r.receivingTeamId === currentTeam.id);
+        const outgoing = requests.filter((r) => r.sendingTeamId === currentTeam.id);
+        const visibleRequests = tab === 'inbox' ? incoming : outgoing;
+
+        return (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="text-2xl font-bold text-slate-900">Collaboration Requests</h1>
+                <p className="text-sm text-slate-600 mt-1">
+                  Active team:{' '}
+                  <strong className="text-slate-900">
+                    FTC #{currentTeam.teamNumber} — {currentTeam.teamName}
+                  </strong>
+                </p>
+              </div>
+              <div className="flex rounded-lg border border-slate-200 bg-white p-1">
+                <button
+                  type="button"
+                  onClick={() => setTab('inbox')}
+                  className={`px-3.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
+                    tab === 'inbox' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  Incoming ({incoming.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('sent')}
+                  className={`px-3.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
+                    tab === 'sent' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  Sent ({outgoing.length})
+                </button>
+              </div>
+            </div>
+
+            {visibleRequests.length === 0 ? (
+              <EmptyStateCard
+                title={tab === 'inbox' ? 'No incoming requests yet' : 'No sent requests yet'}
+                description={
+                  tab === 'inbox'
+                    ? 'When another FTC team reaches out for mentorship or technical collaboration, requests appear here.'
+                    : 'Open any FTC team profile or card and click Collaborate to send a structured request.'
+                }
+              />
+            ) : (
+              <div className="space-y-3">
+                {visibleRequests.map((req) => (
+                  <div key={req.id} className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono-code text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                          {tab === 'inbox'
+                            ? `From FTC #${req.sendingTeamNumber} (${req.sendingTeamName})`
+                            : `To FTC #${req.receivingTeamNumber} (${req.receivingTeamName})`}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                          {req.requestType}
+                        </span>
+                        {req.date && <span className="text-xs text-slate-400">{req.date}</span>}
+                      </div>
+
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                          req.status === 'Accepted'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : req.status === 'Declined'
+                            ? 'bg-red-50 text-red-700 border border-red-200'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {req.status}
+                      </span>
+                    </div>
+
+                    <p className="text-sm text-slate-700 whitespace-pre-line">{req.message}</p>
+
+                    {tab === 'inbox' && req.status === 'Pending' && (
+                      <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(req.id, 'Accepted')}
+                          className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(req.id, 'Declined')}
+                          className="px-3 py-1.5 rounded-md border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      function ProjectsPage({
+        projects,
+        currentTeam,
+        onOpenNewProject,
+        onProjectsUpdated,
+        onOpenProfile,
+        onShowToast,
+      }) {
+        const [techFilter, setTechFilter] = useState('All');
+
+        const allTechs = useMemo(() => {
+          const s = new Set();
+          projects.forEach((p) => (p.technologies || []).forEach((t) => s.add(t)));
+          return ['All', ...Array.from(s).sort()];
+        }, [projects]);
+
+        const filtered = useMemo(() => {
+          if (techFilter === 'All') return projects;
+          return projects.filter((p) => (p.technologies || []).includes(techFilter));
+        }, [projects, techFilter]);
+
+        return (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="text-2xl font-bold text-slate-900">Engineering Projects & Code</h1>
+                <p className="text-sm text-slate-600 mt-1">
+                  Open CAD assemblies, autonomous pathing setups, vision pipelines, and outreach initiatives from FTC teams.
+                </p>
+              </div>
+              {currentTeam && (
+                <button
+                  type="button"
+                  onClick={onOpenNewProject}
+                  className="px-4 py-2 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
+                >
+                  + Publish Project
+                </button>
+              )}
+            </div>
+
+            {allTechs.length > 1 && (
+              <div className="flex items-center gap-2 flex-wrap">
+                {allTechs.map((tech) => (
+                  <button
+                    key={tech}
+                    type="button"
+                    onClick={() => setTechFilter(tech)}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer ${
+                      techFilter === tech
+                        ? 'bg-blue-700 text-white'
+                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {tech}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {filtered.length === 0 ? (
+              <EmptyStateCard
+                title="No engineering projects published yet"
+                description={
+                  currentTeam
+                    ? 'Share your robot subsystems, CAD links, or autonomous code with the global FTC community.'
+                    : 'Register your FTC team first to publish engineering projects.'
+                }
+                actionLabel={currentTeam ? 'Publish First Project' : undefined}
+                onAction={currentTeam ? onOpenNewProject : undefined}
+              />
+            ) : (
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filtered.map((proj) => (
+                  <div
+                    key={proj.id}
+                    className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col justify-between"
+                  >
+                    <div>
+                      {proj.imageUrl && (
+                        <img
+                          src={proj.imageUrl}
+                          alt={proj.title}
+                          className="w-full h-40 object-cover border-b border-slate-200"
+                        />
+                      )}
+                      <div className="p-5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onOpenProfile(proj.teamId)}
+                            className="font-mono-code text-xs font-bold text-blue-700 hover:underline cursor-pointer"
+                          >
+                            FTC #{proj.teamNumber} · {proj.teamName}
+                          </button>
+                          <span className="text-[11px] text-slate-400">{proj.season}</span>
+                        </div>
+                        <h3 className="font-bold text-slate-900 text-base">{proj.title}</h3>
+                        <p className="text-sm text-slate-600 whitespace-pre-line">{proj.summary}</p>
+                        {proj.technologies?.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {proj.technologies.map((t) => (
+                              <span
+                                key={t}
+                                className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium"
+                              >
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+                      {proj.repositoryUrl ? (
+                        <a
+                          href={proj.repositoryUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs font-semibold text-blue-700 hover:underline"
+                        >
+                          Repository / Resource ↗
+                        </a>
+                      ) : (
+                        <span className="text-xs text-slate-400">{proj.createdAt || ''}</span>
+                      )}
+
+                      {currentTeam && currentTeam.id === proj.teamId && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const updated = await ProjectRepository.deleteProject(proj.id);
+                              onProjectsUpdated(updated);
+                              onShowToast('Project removed.');
+                            } catch (err) {
+                              onShowToast(err?.message || 'Could not remove project.');
+                            }
+                          }}
+                          className="text-xs text-red-600 hover:underline cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      function MyTeamDashboardPage({
+        currentTeam,
+        requests,
+        projects,
+        teams,
+        onTeamUpdated,
+        onOpenNewProject,
+        onShowToast,
+      }) {
+        const [teamName, setTeamName] = useState(currentTeam.teamName || '');
+        const [city, setCity] = useState(currentTeam.city || '');
+        const [country, setCountry] = useState(currentTeam.country || '');
+        const [customLat, setCustomLat] = useState(
+          typeof currentTeam.lat === 'number' ? String(currentTeam.lat) : ''
+        );
+        const [customLng, setCustomLng] = useState(
+          typeof currentTeam.lng === 'number' ? String(currentTeam.lng) : ''
+        );
+        const [startSeason, setStartSeason] = useState(currentTeam.startSeason || '');
+        const [robotName, setRobotName] = useState(currentTeam.robotName || '');
+        const [teamSize, setTeamSize] = useState(currentTeam.teamSize || '');
+        const [accentColor, setAccentColor] = useState(currentTeam.accentColor || '#1D4ED8');
+        const [logoUrl, setLogoUrl] = useState(currentTeam.logoUrl || '');
+        const [shortDescription, setShortDescription] = useState(currentTeam.shortDescription || '');
+        const [about, setAbout] = useState(currentTeam.about || '');
+        const [specialties, setSpecialties] = useState(currentTeam.specialties || []);
+        const [interests, setInterests] = useState(currentTeam.collaborationInterests || []);
+        const [languagesText, setLanguagesText] = useState(
+          (currentTeam.languages || ['English']).join(', ')
+        );
+        const [achievements, setAchievements] = useState(currentTeam.achievements || []);
+        const [saving, setSaving] = useState(false);
+
+        const [awardName, setAwardName] = useState(OFFICIAL_FTC_AWARDS_2026_2027[0]);
+        const [awardSeason, setAwardSeason] = useState(CURRENT_FTC_SEASON);
+        const [eventName, setEventName] = useState('');
+
+        useEffect(() => {
+          setTeamName(currentTeam.teamName || '');
+          setCity(currentTeam.city || '');
+          setCountry(currentTeam.country || '');
+          setCustomLat(typeof currentTeam.lat === 'number' ? String(currentTeam.lat) : '');
+          setCustomLng(typeof currentTeam.lng === 'number' ? String(currentTeam.lng) : '');
+          setStartSeason(currentTeam.startSeason || '');
+          setRobotName(currentTeam.robotName || '');
+          setTeamSize(currentTeam.teamSize || '');
+          setAccentColor(currentTeam.accentColor || '#1D4ED8');
+          setLogoUrl(currentTeam.logoUrl || '');
+          setShortDescription(currentTeam.shortDescription || '');
+          setAbout(currentTeam.about || '');
+          setSpecialties(currentTeam.specialties || []);
+          setInterests(currentTeam.collaborationInterests || []);
+          setLanguagesText((currentTeam.languages || ['English']).join(', '));
+          setAchievements(currentTeam.achievements || []);
+        }, [currentTeam]);
+
+        const toggleArr = (list, setList, val) => {
+          setList(list.includes(val) ? list.filter((x) => x !== val) : [...list, val]);
+        };
+
+        const handleAddAward = (e) => {
+          e.preventDefault();
+          if (!eventName.trim()) {
+            onShowToast('Enter the competition or event name.');
+            return;
+          }
+          setAchievements([
+            ...achievements,
+            {
+              id: `ach-${Date.now()}`,
+              awardName,
+              season: awardSeason,
+              eventName: eventName.trim(),
+            },
+          ]);
+          setEventName('');
+        };
+
+        const handleSaveTeam = async (e) => {
+          e.preventDefault();
+          setSaving(true);
+          try {
+            const updated = await TeamRepository.updateTeam(currentTeam.id, {
+              teamName: teamName.trim(),
+              city: city.trim(),
+              country: country.trim(),
+              customLat: customLat.trim() === '' ? null : customLat.trim(),
+              customLng: customLng.trim() === '' ? null : customLng.trim(),
+              startSeason: startSeason.trim() || currentTeam.startSeason,
+              robotName: robotName.trim(),
+              teamSize: teamSize.trim(),
+              accentColor,
+              logoUrl: logoUrl.trim(),
+              shortDescription: shortDescription.trim(),
+              about: about.trim(),
+              specialties,
+              collaborationInterests: interests,
+              languages: languagesText
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean),
+              achievements,
+            });
+            if (updated) {
+              onTeamUpdated(teams.map((t) => (t.id === updated.id ? updated : t)));
+            }
+            onShowToast('FTC team profile saved.');
+          } catch (err) {
+            onShowToast(err?.message || 'Could not save team profile.');
+          } finally {
+            setSaving(false);
+          }
+        };
+
+        const teamProjectsCount = projects.filter((p) => p.teamId === currentTeam.id).length;
+        const teamRequestsCount = requests.filter(
+          (r) => r.sendingTeamId === currentTeam.id || r.receivingTeamId === currentTeam.id
+        ).length;
+
+        return (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <span className="font-mono-code text-xs font-bold text-blue-700">
+                  FTC #{currentTeam.teamNumber} · Team Dashboard
+                </span>
+                <h1 className="text-2xl font-bold text-slate-900">{currentTeam.teamName}</h1>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenNewProject}
+                className="px-4 py-2 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
+              >
+                + Add Engineering Project
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-4">
+              <div className="bg-white border border-slate-200 rounded-lg p-4">
+                <div className="font-mono-code text-lg font-bold text-slate-900">{achievements.length}</div>
+                <div className="text-xs text-slate-500">Achievements</div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-lg p-4">
+                <div className="font-mono-code text-lg font-bold text-slate-900">{teamProjectsCount}</div>
+                <div className="text-xs text-slate-500">Projects</div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-lg p-4">
+                <div className="font-mono-code text-lg font-bold text-slate-900">{teamRequestsCount}</div>
+                <div className="text-xs text-slate-500">Collaboration Threads</div>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveTeam} className="bg-white border border-slate-200 rounded-lg p-6 space-y-6">
+              <h2 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3">
+                Team Identity, Location & Engineering Profile
+              </h2>
+
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Team Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={teamName}
+                    onChange={(e) => setTeamName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">City</label>
+                  <input
+                    type="text"
+                    required
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Country</label>
+                  <input
+                    type="text"
+                    required
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">First FTC Season</label>
+                  <select
+                    value={startSeason}
+                    onChange={(e) => setStartSeason(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm bg-white"
+                  >
+                    {FTC_SEASONS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Robot Name</label>
+                  <input
+                    type="text"
+                    value={robotName}
+                    onChange={(e) => setRobotName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Team Size</label>
+                  <input
+                    type="text"
+                    value={teamSize}
+                    onChange={(e) => setTeamSize(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Latitude</label>
+                  <input
+                    type="text"
+                    value={customLat}
+                    onChange={(e) => setCustomLat(e.target.value)}
+                    placeholder="e.g. 50.4111"
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm font-mono-code"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Longitude</label>
+                  <input
+                    type="text"
+                    value={customLng}
+                    onChange={(e) => setCustomLng(e.target.value)}
+                    placeholder="e.g. 80.2275"
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm font-mono-code"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Languages</label>
+                  <input
+                    type="text"
+                    value={languagesText}
+                    onChange={(e) => setLanguagesText(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Logo URL</label>
+                  <input
+                    type="url"
+                    value={logoUrl}
+                    onChange={(e) => setLogoUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Accent Color</label>
+                  <div className="flex items-center gap-2 pt-1">
+                    {ACCENT_PALETTE.map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        onClick={() => setAccentColor(c.hex)}
+                        title={c.name}
+                        style={{ backgroundColor: c.hex }}
+                        className={`w-7 h-7 rounded-full cursor-pointer ${
+                          accentColor === c.hex ? 'ring-2 ring-offset-2 ring-slate-900' : ''
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Short Description</label>
+                <input
+                  type="text"
+                  required
+                  value={shortDescription}
+                  onChange={(e) => setShortDescription(e.target.value)}
+                  className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">About the Team</label>
+                <textarea
+                  rows={4}
+                  value={about}
+                  onChange={(e) => setAbout(e.target.value)}
+                  className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-2">Engineering Specialties</label>
+                <div className="flex flex-wrap gap-2">
+                  {FTC_SPECIALTIES.map((sp) => {
+                    const active = specialties.includes(sp);
+                    return (
+                      <button
+                        key={sp}
+                        type="button"
+                        onClick={() => toggleArr(specialties, setSpecialties, sp)}
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold border cursor-pointer ${
+                          active
+                            ? 'bg-blue-700 text-white border-blue-700'
+                            : 'bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {sp}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-2">Collaboration Interests</label>
+                <div className="flex flex-wrap gap-2">
+                  {COLLABORATION_INTERESTS.map((item) => {
+                    const active = interests.includes(item);
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => toggleArr(interests, setInterests, item)}
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold border cursor-pointer ${
+                          active
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-4 border-t border-slate-100">
+                <h3 className="text-sm font-bold text-slate-900">FTC Awards & Achievements</h3>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <select
+                    value={awardName}
+                    onChange={(e) => setAwardName(e.target.value)}
+                    className="px-3 py-2 rounded-md border border-slate-300 text-xs bg-white"
+                  >
+                    {OFFICIAL_FTC_AWARDS_2026_2027.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={awardSeason}
+                    onChange={(e) => setAwardSeason(e.target.value)}
+                    className="px-3 py-2 rounded-md border border-slate-300 text-xs bg-white"
+                  >
+                    {FTC_SEASONS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={eventName}
+                    onChange={(e) => setEventName(e.target.value)}
+                    placeholder="Event / Qualifier name"
+                    className="px-3 py-2 rounded-md border border-slate-300 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddAward}
+                    className="px-3 py-2 rounded-md bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    + Add Award
+                  </button>
+                </div>
+
+                {achievements.length > 0 && (
+                  <div className="space-y-2">
+                    {achievements.map((ach, idx) => (
+                      <div
+                        key={ach.id || idx}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-slate-50 border border-slate-200 text-xs"
+                      >
+                        <div>
+                          <span className="font-bold text-slate-900">{ach.awardName}</span>{' '}
+                          <span className="text-slate-500">
+                            · {ach.season} · {ach.eventName}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setAchievements(achievements.filter((_, i) => i !== idx))}
+                          className="text-red-600 hover:underline cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end pt-3 border-t border-slate-100">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2.5 rounded-md bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+                >
+                  {saving ? 'Saving Changes...' : 'Save Team Profile'}
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      }
+
+      function TeamProfilePage({ team, projects, currentTeam, onBack, onContact }) {
+        if (!team) {
+          return (
+            <EmptyStateCard
+              title="Team profile not found"
+              description="The selected FTC team may have been removed or is not available."
+              actionLabel="Back to Discover"
+              onAction={onBack}
+            />
+          );
+        }
+
+        const teamProjects = projects.filter((p) => p.teamId === team.id);
+        const isOwn = currentTeam?.id === team.id;
+
+        return (
+          <div className="space-y-6">
+            <button
+              type="button"
+              onClick={onBack}
+              className="text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              ← Back
+            </button>
+
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              <div className="h-3 w-full" style={{ backgroundColor: team.accentColor || '#1D4ED8' }} />
+              <div className="p-6 flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-start gap-4">
+                  {team.logoUrl ? (
+                    <img
+                      src={team.logoUrl}
+                      alt={team.teamName}
+                      className="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0"
+                    />
+                  ) : (
+                    <CloweeBrandMark size={64} accentColor={team.accentColor || '#1D4ED8'} />
+                  )}
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono-code text-sm font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded">
+                        FTC #{team.teamNumber}
+                      </span>
+                      <ExperienceBadge startSeason={team.startSeason} />
+                    </div>
+                    <h1 className="text-2xl font-bold text-slate-900 mt-1">{team.teamName}</h1>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {team.city}, {team.country}
+                    </p>
+                  </div>
+                </div>
+
+                {!isOwn && (
+                  <button
+                    type="button"
+                    onClick={() => onContact(team)}
+                    className="px-4 py-2 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Send Collaboration Request
+                  </button>
+                )}
+              </div>
+
+              <div className="px-6 pb-6 space-y-6 border-t border-slate-100 pt-5">
+                <p className="text-sm text-slate-700 whitespace-pre-line">
+                  {team.about || team.shortDescription}
+                </p>
+
+                <div className="grid sm:grid-cols-3 gap-4 text-xs">
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
+                    <div className="text-slate-400 font-semibold">First Season</div>
+                    <div className="text-slate-900 font-bold mt-0.5">{team.startSeason || 'Not specified'}</div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
+                    <div className="text-slate-400 font-semibold">Robot</div>
+                    <div className="text-slate-900 font-bold mt-0.5">{team.robotName || 'Not specified'}</div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
+                    <div className="text-slate-400 font-semibold">Languages</div>
+                    <div className="text-slate-900 font-bold mt-0.5">
+                      {(team.languages || ['English']).join(', ')}
+                    </div>
+                  </div>
+                </div>
+
+                {team.specialties?.length > 0 && (
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900 mb-2">Engineering Specialties</h2>
+                    <div className="flex flex-wrap gap-1.5">
+                      {team.specialties.map((s) => (
+                        <span
+                          key={s}
+                          className="px-2.5 py-1 rounded bg-slate-100 text-slate-700 text-xs font-medium"
+                        >
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {team.achievements?.length > 0 && (
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900 mb-2">Awards & Achievements</h2>
+                    <div className="grid sm:grid-cols-2 gap-2.5">
+                      {team.achievements.map((a, i) => (
+                        <div
+                          key={a.id || i}
+                          className="p-3 rounded-lg border border-slate-200 bg-slate-50/70"
+                        >
+                          <div className="text-xs font-bold text-slate-900">{a.awardName}</div>
+                          <div className="text-xs text-slate-500">
+                            {a.eventName} · {a.season}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 mb-2">
+                    Published Projects ({teamProjects.length})
+                  </h2>
+                  {teamProjects.length === 0 ? (
+                    <p className="text-xs text-slate-500">No projects published by this team yet.</p>
+                  ) : (
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {teamProjects.map((p) => (
+                        <div key={p.id} className="p-4 rounded-lg border border-slate-200 bg-white space-y-1.5">
+                          <div className="font-bold text-sm text-slate-900">{p.title}</div>
+                          <p className="text-xs text-slate-600 line-clamp-2">{p.summary}</p>
+                          {p.repositoryUrl && (
+                            <a
+                              href={p.repositoryUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-semibold text-blue-700 hover:underline inline-block"
+                            >
+                              Open Link ↗
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      function ContactTeamModal({
+        targetTeam,
+        currentTeam,
+        defaultRequestType,
+        onClose,
+        onRequestCreated,
+        onOpenRegister,
+        onShowToast,
+      }) {
+        const [requestType, setRequestType] = useState(defaultRequestType || REQUEST_CATEGORIES[0]);
+        const [message, setMessage] = useState('');
+        const [submitting, setSubmitting] = useState(false);
+
+        const handleSubmit = async (e) => {
+          e.preventDefault();
+          if (!currentTeam) {
+            onClose();
+            onOpenRegister();
+            return;
+          }
+          if (!message.trim()) return;
+          setSubmitting(true);
+          try {
+            const created = await CollaborationRepository.createRequest({
+              sendingTeam: currentTeam,
+              receivingTeam: targetTeam,
+              requestType,
+              message,
+            });
+            onRequestCreated(created);
+            onClose();
+            onShowToast(`Collaboration request sent to FTC #${targetTeam.teamNumber}.`);
+          } catch (err) {
+            onShowToast(err?.message || 'Could not send request.');
+          } finally {
+            setSubmitting(false);
+          }
+        };
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+            onClick={onClose}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg bg-white border border-slate-200 rounded-lg shadow-xl p-6 space-y-4"
+            >
+              <div className="flex items-start justify-between">
+                <div>
+                  <span className="font-mono-code text-xs font-bold text-blue-700">
+                    FTC #{targetTeam.teamNumber}
+                  </span>
+                  <h3 className="font-bold text-slate-900 text-lg">
+                    Collaborate with {targetTeam.teamName}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {!currentTeam ? (
+                <div className="p-4 rounded-md bg-slate-50 border border-slate-200 space-y-3 text-sm text-slate-700">
+                  <p>Register your FTC team first to send a collaboration request.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenRegister();
+                    }}
+                    className="px-4 py-2 rounded-md bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Register Team
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Request Topic</label>
+                    <select
+                      value={requestType}
+                      onChange={(e) => setRequestType(e.target.value)}
+                      className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm bg-white"
+                    >
+                      {REQUEST_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Message</label>
+                    <textarea
+                      rows={4}
+                      required
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      placeholder="Describe how your teams can collaborate..."
+                      className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="px-4 py-2 text-xs font-semibold text-slate-600 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="px-4 py-2 rounded-md bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      {submitting ? 'Sending...' : 'Send Request'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      function ProjectModal({ currentTeam, onClose, onCreated, onShowToast }) {
+        const [title, setTitle] = useState('');
+        const [summary, setSummary] = useState('');
+        const [techText, setTechText] = useState('');
+        const [imageUrl, setImageUrl] = useState('');
+        const [repositoryUrl, setRepositoryUrl] = useState('');
+        const [submitting, setSubmitting] = useState(false);
+
+        const handleSubmit = async (e) => {
+          e.preventDefault();
+          if (!title.trim() || !summary.trim()) return;
+          setSubmitting(true);
+          try {
+            const created = await ProjectRepository.createProject({
+              teamId: currentTeam.id,
+              teamNumber: currentTeam.teamNumber,
+              teamName: currentTeam.teamName,
+              title,
+              summary,
+              technologies: techText
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean),
+              imageUrl: imageUrl.trim(),
+              repositoryUrl: repositoryUrl.trim(),
+            });
+            onCreated(created);
+            onClose();
+            onShowToast('Project published.');
+          } catch (err) {
+            onShowToast(err?.message || 'Could not publish project.');
+          } finally {
+            setSubmitting(false);
+          }
+        };
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+            onClick={onClose}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg bg-white border border-slate-200 rounded-lg shadow-xl p-6 space-y-4"
+            >
+              <div className="flex items-start justify-between">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-lg">Publish FTC Project</h3>
+                  <p className="text-xs text-slate-500">
+                    FTC #{currentTeam.teamNumber} · {currentTeam.teamName}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Project Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Summary *</label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Technologies (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={techText}
+                    onChange={(e) => setTechText(e.target.value)}
+                    placeholder="Java, Onshape, AprilTag"
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Repository or CAD Link
+                  </label>
+                  <input
+                    type="url"
+                    value={repositoryUrl}
+                    onChange={(e) => setRepositoryUrl(e.target.value)}
+                    placeholder="https://github.com/..."
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Image URL</label>
+                  <input
+                    type="url"
+                    value={imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 text-xs font-semibold text-slate-600 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-4 py-2 rounded-md bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {submitting ? 'Publishing...' : 'Publish Project'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      }
+
+      function TeamRegistrationModal({
+        initialTab,
+        teams,
+        onClose,
+        onSwitchTeam,
+        onRegistered,
+      }) {
+        const [tab, setTab] = useState(initialTab === 'signin' && teams.length > 0 ? 'signin' : 'register');
+        const [switchTeamId, setSwitchTeamId] = useState(teams[0]?.id || '');
+        const [teamName, setTeamName] = useState('');
+        const [teamNumber, setTeamNumber] = useState('');
+        const [country, setCountry] = useState('Kazakhstan');
+        const [city, setCity] = useState('');
+        const [startSeason, setStartSeason] = useState(CURRENT_FTC_SEASON);
+        const [shortDescription, setShortDescription] = useState('');
+        const [robotName, setRobotName] = useState('');
+        const [selectedSpecialties, setSelectedSpecialties] = useState(['Java / OnBotJava']);
+        const [selectedInterests, setSelectedInterests] = useState(['Technical Knowledge Exchange']);
+        const [languagesText, setLanguagesText] = useState('English, Russian, Kazakh');
+        const [error, setError] = useState('');
+        const [submitting, setSubmitting] = useState(false);
+
+        const toggleItem = (list, setList, val) => {
+          setList(list.includes(val) ? list.filter((i) => i !== val) : [...list, val]);
+        };
+
+        const handleCreate = async (e) => {
+          e.preventDefault();
+          setError('');
+          if (
+            !teamName.trim() ||
+            !teamNumber.trim() ||
+            !country.trim() ||
+            !city.trim() ||
+            !shortDescription.trim()
+          ) {
+            setError('Please fill in Team Name, FTC Number, Country, City, and Short Description.');
+            return;
+          }
+          if (!/^\d{1,6}$/.test(teamNumber.trim())) {
+            setError('FTC team number must be numeric (1–6 digits).');
+            return;
+          }
+          if (teams.some((t) => t.teamNumber === teamNumber.trim())) {
+            setError(`FTC Team #${teamNumber.trim()} is already registered.`);
+            return;
+          }
+
+          setSubmitting(true);
+          try {
+            const created = await TeamRepository.createTeam({
+              teamName,
+              teamNumber,
+              country,
+              city,
+              startSeason: startSeason || CURRENT_FTC_SEASON,
+              shortDescription,
+              robotName,
+              specialties: selectedSpecialties,
+              collaborationInterests: selectedInterests,
+              languages: languagesText
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean),
+            });
+            await onRegistered(created);
+          } catch (err) {
+            setError(err?.message || 'Registration failed.');
+          } finally {
+            setSubmitting(false);
+          }
+        };
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto"
+            onClick={onClose}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-2xl bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden my-8"
+            >
+              <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <CloweeBrandMark size={30} />
+                  <div>
+                    <h2 className="font-bold text-slate-900 text-lg">Instant FTC Team Registration</h2>
+                    <p className="text-xs text-slate-500">
+                      No email verification or password required — your team appears globally right away.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="flex border-b border-slate-200 bg-slate-50 px-6">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('register');
+                    setError('');
+                  }}
+                  className={`py-3 px-4 text-xs font-semibold border-b-2 cursor-pointer ${
+                    tab === 'register'
+                      ? 'border-blue-700 text-blue-700'
+                      : 'border-transparent text-slate-600'
+                  }`}
+                >
+                  Register FTC Team
+                </button>
+                {teams.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTab('signin');
+                      setError('');
+                    }}
+                    className={`py-3 px-4 text-xs font-semibold border-b-2 cursor-pointer ${
+                      tab === 'signin'
+                        ? 'border-blue-700 text-blue-700'
+                        : 'border-transparent text-slate-600'
+                    }`}
+                  >
+                    Switch Team ({teams.length})
+                  </button>
+                )}
+              </div>
+
+              {tab === 'signin' ? (
+                <div className="p-6 space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Choose Registered FTC Team
+                    </label>
+                    <select
+                      value={switchTeamId}
+                      onChange={(e) => setSwitchTeamId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm bg-white"
+                    >
+                      {teams.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          FTC #{t.teamNumber} — {t.teamName} ({t.city}, {t.country})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = teams.find((t) => t.id === switchTeamId) || teams[0];
+                      if (target) onSwitchTeam(target);
+                    }}
+                    className="w-full py-2.5 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Open Team Dashboard
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleCreate} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+                  {error && (
+                    <div className="p-3 rounded-md bg-red-50 border border-red-200 text-xs text-red-700">
+                      {error}
+                    </div>
+                  )}
+
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        FTC Team Number *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={teamNumber}
+                        onChange={(e) => setTeamNumber(e.target.value)}
+                        placeholder="e.g. 24108"
+                        className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm font-mono-code"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Team Name *</label>
+                      <input
+                        type="text"
+                        required
+                        value={teamName}
+                        onChange={(e) => setTeamName(e.target.value)}
+                        placeholder="Official FTC Team Name"
+                        className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Country *</label>
+                      <input
+                        type="text"
+                        required
+                        value={country}
+                        onChange={(e) => setCountry(e.target.value)}
+                        placeholder="e.g. Kazakhstan"
+                        className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">City *</label>
+                      <input
+                        type="text"
+                        required
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        placeholder="e.g. Semey"
+                        className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        First FTC Season
+                      </label>
+                      <select
+                        value={startSeason}
+                        onChange={(e) => setStartSeason(e.target.value)}
+                        className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm bg-white"
+                      >
+                        {FTC_SEASONS.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Short Description *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={shortDescription}
+                      onChange={(e) => setShortDescription(e.target.value)}
+                      placeholder="Brief summary of your robot build, programming stack, and team goals"
+                      className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                    />
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Robot Name</label>
+                      <input
+                        type="text"
+                        value={robotName}
+                        onChange={(e) => setRobotName(e.target.value)}
+                        placeholder="Optional robot name"
+                        className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Languages</label>
+                      <input
+                        type="text"
+                        value={languagesText}
+                        onChange={(e) => setLanguagesText(e.target.value)}
+                        className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">Specialties</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {FTC_SPECIALTIES.map((sp) => {
+                        const active = selectedSpecialties.includes(sp);
+                        return (
+                          <button
+                            key={sp}
+                            type="button"
+                            onClick={() => toggleItem(selectedSpecialties, setSelectedSpecialties, sp)}
+                            className={`px-2.5 py-1 rounded text-xs font-medium border cursor-pointer ${
+                              active
+                                ? 'bg-blue-700 text-white border-blue-700'
+                                : 'bg-slate-50 text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            {sp}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Collaboration Interests
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {COLLABORATION_INTERESTS.map((item) => {
+                        const active = selectedInterests.includes(item);
+                        return (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => toggleItem(selectedInterests, setSelectedInterests, item)}
+                            className={`px-2.5 py-1 rounded text-xs font-medium border cursor-pointer ${
+                              active
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : 'bg-slate-50 text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="px-4 py-2 text-xs font-semibold text-slate-600 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="px-5 py-2 rounded-md bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      {submitting ? 'Registering...' : 'Register Team Instantly'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      /**
+       * ============================================================================
+       * 5. ROOT APPLICATION COMPONENT
+       * ============================================================================
+       */
+      function App() {
+        const [teams, setTeams] = useState([]);
+        const [requests, setRequests] = useState([]);
+        const [projects, setProjects] = useState([]);
+        const [activeTeamId, setActiveTeamId] = useState(null);
+
+        const [activePage, setActivePage] = useState('home');
+        const [selectedTeamId, setSelectedTeamId] = useState(null);
+        const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+        const [authModalOpen, setAuthModalOpen] = useState(false);
+        const [authTab, setAuthTab] = useState('register');
+        const [contactTargetTeam, setContactTargetTeam] = useState(null);
+        const [defaultContactType, setDefaultContactType] = useState('General Contact');
+        const [projectModalOpen, setProjectModalOpen] = useState(false);
+        const [toast, setToast] = useState(null);
+
+        const showToast = (msg) => {
+          setToast(msg);
+          setTimeout(() => setToast(null), 4500);
+        };
+
+        const loadAllData = async () => {
+          try {
+            const [loadedTeams, loadedReqs, loadedProjs] = await Promise.all([
+              TeamRepository.listTeams(),
+              CollaborationRepository.listRequests(),
+              ProjectRepository.listProjects(),
+            ]);
+            setTeams(loadedTeams);
+            setRequests(loadedReqs);
+            setProjects(loadedProjs);
+
+            const savedActiveId = TeamSession.getActiveTeamId();
+            if (savedActiveId && loadedTeams.some((t) => t.id === savedActiveId)) {
+              setActiveTeamId(savedActiveId);
+            } else {
+              setActiveTeamId(null);
+            }
+          } catch (err) {
+            showToast(err?.message || 'Error loading teams');
+          }
+        };
+
+        useEffect(() => {
+          loadAllData();
+        }, []);
+
+        const handleLeaveTeamView = () => {
+          TeamSession.clearTeamSession();
+          setActiveTeamId(null);
+          if (activePage === 'my-team') setActivePage('home');
+          showToast('Switched to guest view.');
+        };
+
+        const currentTeam = useMemo(
+          () => teams.find((t) => t.id === activeTeamId) || null,
+          [teams, activeTeamId]
+        );
+
+        const selectedProfileTeam = useMemo(
+          () => teams.find((t) => t.id === selectedTeamId) || null,
+          [teams, selectedTeamId]
+        );
+
+        const incomingPendingCount = useMemo(() => {
+          if (!currentTeam) return 0;
+          return requests.filter(
+            (r) => r.receivingTeamId === currentTeam.id && r.status === 'Pending'
+          ).length;
+        }, [requests, currentTeam]);
+
+        const navItems = [
+          { id: 'home', label: 'Home' },
+          { id: 'discover', label: 'Discover' },
+          { id: 'rookie', label: 'Rookie Teams' },
+          { id: 'projects', label: 'Projects' },
+          {
+            id: 'collaboration',
+            label: 'Collaboration',
+            badge: incomingPendingCount > 0 ? incomingPendingCount : null,
+          },
+          ...(currentTeam ? [{ id: 'my-team', label: 'My Team' }] : []),
+        ];
+
+        const openTeamProfile = (teamId) => {
+          setSelectedTeamId(teamId);
+          setActivePage('profile');
+          setMobileMenuOpen(false);
+        };
+
+        const openContactModal = (team, reqType = 'General Contact') => {
+          setContactTargetTeam(team);
+          setDefaultContactType(reqType);
+        };
+
+        return (
+          <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+            <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
+              <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+                <button
+                  type="button"
+                  onClick={() => setActivePage('home')}
+                  className="flex items-center gap-2.5 text-left cursor-pointer"
+                >
+                  <CloweeBrandMark size={34} accentColor={currentTeam?.accentColor || '#1D4ED8'} />
+                  <div>
+                    <span className="font-extrabold text-lg tracking-tight text-slate-900">Clowee</span>
+                    <span className="hidden md:inline-block ml-2 text-[11px] font-mono-code text-slate-500">
+                      FTC Community · {supabaseClient ? 'Supabase Cloud' : 'Local Mode'}
+                    </span>
+                  </div>
+                </button>
+
+                <nav className="hidden lg:flex items-center gap-1">
+                  {navItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActivePage(item.id)}
+                      className={`px-3 py-2 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                        activePage === item.id
+                          ? 'bg-blue-50 text-blue-700'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      {item.badge && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-blue-700 text-white text-[10px] font-mono-code">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </nav>
+
+                <div className="flex items-center gap-2">
+                  {currentTeam && (
+                    <button
+                      type="button"
+                      onClick={() => setActivePage('my-team')}
+                      className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: currentTeam.accentColor }}
+                      />
+                      <span>FTC #{currentTeam.teamNumber}</span>
+                    </button>
+                  )}
+
+                  {teams.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthTab('signin');
+                        setAuthModalOpen(true);
+                      }}
+                      className="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      Switch Team
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab('register');
+                      setAuthModalOpen(true);
+                    }}
+                    className="px-3.5 py-2 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Register Team
+                  </button>
+
+                  {currentTeam && (
+                    <button
+                      type="button"
+                      onClick={handleLeaveTeamView}
+                      className="hidden sm:inline-block px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                    >
+                      Exit Team
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                    className="lg:hidden px-2.5 py-1.5 rounded-md border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    Menu
+                  </button>
+                </div>
+              </div>
+
+              {mobileMenuOpen && (
+                <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-2 space-y-1">
+                  {navItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActivePage(item.id);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-md text-xs font-semibold flex items-center justify-between cursor-pointer ${
+                        activePage === item.id
+                          ? 'bg-blue-50 text-blue-700'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      {item.badge && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-blue-700 text-white text-[10px] font-mono-code">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </header>
+
+            <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-8">
+              {activePage === 'home' && (
+                <HomePage
+                  teams={teams}
+                  projects={projects}
+                  currentTeam={currentTeam}
+                  selectedTeamId={selectedTeamId}
+                  onSelectTeam={setSelectedTeamId}
+                  onNavigate={setActivePage}
+                  onOpenProfile={openTeamProfile}
+                  onOpenContact={openContactModal}
+                  onOpenRegister={() => {
+                    setAuthTab('register');
+                    setAuthModalOpen(true);
+                  }}
+                />
+              )}
+
+              {activePage === 'discover' && (
+                <DiscoverPage
+                  teams={teams}
+                  currentTeam={currentTeam}
+                  selectedTeamId={selectedTeamId}
+                  onSelectTeam={setSelectedTeamId}
+                  onOpenProfile={openTeamProfile}
+                  onOpenContact={openContactModal}
+                  onOpenRegister={() => {
+                    setAuthTab('register');
+                    setAuthModalOpen(true);
+                  }}
+                />
+              )}
+
+              {activePage === 'rookie' && (
+                <RookieTeamsPage
+                  teams={teams}
+                  currentTeam={currentTeam}
+                  onOpenProfile={openTeamProfile}
+                  onOpenContact={openContactModal}
+                  onOpenRegister={() => {
+                    setAuthTab('register');
+                    setAuthModalOpen(true);
+                  }}
+                />
+              )}
+
+              {activePage === 'collaboration' && (
+                <CollaborationPage
+                  currentTeam={currentTeam}
+                  requests={requests}
+                  onRequestsUpdated={setRequests}
+                  onOpenRegister={() => {
+                    setAuthTab('register');
+                    setAuthModalOpen(true);
+                  }}
+                  onShowToast={showToast}
+                />
+              )}
+
+              {activePage === 'projects' && (
+                <ProjectsPage
+                  projects={projects}
+                  currentTeam={currentTeam}
+                  onOpenNewProject={() => setProjectModalOpen(true)}
+                  onProjectsUpdated={setProjects}
+                  onOpenProfile={openTeamProfile}
+                  onShowToast={showToast}
+                />
+              )}
+
+              {activePage === 'my-team' && currentTeam && (
+                <MyTeamDashboardPage
+                  currentTeam={currentTeam}
+                  requests={requests}
+                  projects={projects}
+                  teams={teams}
+                  onTeamUpdated={setTeams}
+                  onOpenNewProject={() => setProjectModalOpen(true)}
+                  onShowToast={showToast}
+                />
+              )}
+
+              {activePage === 'profile' && (
+                <TeamProfilePage
+                  team={selectedProfileTeam}
+                  projects={projects}
+                  currentTeam={currentTeam}
+                  onBack={() => setActivePage('discover')}
+                  onContact={openContactModal}
+                />
+              )}
+            </main>
+
+            <footer className="bg-white border-t border-slate-200 py-6 px-4 text-xs text-slate-500">
+              <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+                <span>Clowee · Global FIRST Tech Challenge Team Community</span>
+                <span>Season {CURRENT_FTC_SEASON}</span>
+              </div>
+            </footer>
+
+            {authModalOpen && (
+              <TeamRegistrationModal
+                initialTab={authTab}
+                teams={teams}
+                onClose={() => setAuthModalOpen(false)}
+                onSwitchTeam={async (team) => {
+                  TeamSession.setActiveTeamId(team.id);
+                  setActiveTeamId(team.id);
+                  setActivePage('my-team');
+                  setAuthModalOpen(false);
+                  await loadAllData();
+                  showToast(`Active team: FTC #${team.teamNumber} (${team.teamName}).`);
+                }}
+                onRegistered={async (newTeam) => {
+                  TeamSession.setActiveTeamId(newTeam.id);
+                  setActiveTeamId(newTeam.id);
+                  setAuthModalOpen(false);
+                  setActivePage('my-team');
+                  await loadAllData();
+                  showToast(`Команда зарегистрирована: FTC #${newTeam.teamNumber} (${newTeam.teamName})!`);
+                }}
+              />
+            )}
+
+            {contactTargetTeam && (
+              <ContactTeamModal
+                targetTeam={contactTargetTeam}
+                currentTeam={currentTeam}
+                defaultRequestType={defaultContactType}
+                onClose={() => setContactTargetTeam(null)}
+                onRequestCreated={(newReq) => setRequests((prev) => [newReq, ...prev])}
+                onOpenRegister={() => {
+                  setAuthTab('register');
+                  setAuthModalOpen(true);
+                }}
+                onShowToast={showToast}
+              />
+            )}
+
+            {projectModalOpen && currentTeam && (
+              <ProjectModal
+                currentTeam={currentTeam}
+                onClose={() => setProjectModalOpen(false)}
+                onCreated={(newProj) => setProjects((prev) => [newProj, ...prev])}
+                onShowToast={showToast}
+              />
+            )}
+
+            {toast && (
+              <div className="fixed bottom-4 right-4 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-lg shadow-lg border border-slate-700 max-w-sm">
+                {toast}
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<App />);
+    </script>
+  </body>
+</html>
